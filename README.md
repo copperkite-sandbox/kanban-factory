@@ -8,10 +8,21 @@ Based on Chapter 7 of Matt Pocock's *Software Factories for Real Engineers*.
 
 ## Status
 
-Just started. The app and the factory workflows don't exist yet.
+A minimal board works (add, move and delete cards). The factory workflows don't exist yet.
 
 ## Working on this repo
 
 - Node 22 (see `.node-version`).
 - Run `npm` from Windows only, never from both Windows and WSL in the same checkout.
 - `main` is protected: every change goes in through a pull request.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the app at http://localhost:5173 |
+| `npm run check` | Type check, lint and tests. Must pass before anything merges. |
+| `npm run build` | Production build into `dist/` |
+
+Stack: Vite, React and TypeScript. Cards are saved in the browser's localStorage.
+Tests use Vitest and Testing Library; linting uses oxlint.
