@@ -12,7 +12,7 @@ A minimal board works (add, move and delete cards). The factory workflows don't 
 
 ## Working on this repo
 
-- Node 22 (see `.node-version`).
+- Node 26 LTS (see `.node-version`), with the npm that ships with it (11.x). Don't upgrade npm separately.
 - Run `npm` from Windows only, never from both Windows and WSL in the same checkout.
 - `main` is protected: every change goes in through a pull request.
 
