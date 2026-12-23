@@ -62,11 +62,12 @@ describe('editing a card title', () => {
     expectNotEditing('Buy milk')
   })
 
-  it('cancels on Escape', async () => {
+  it('cancels on Escape and returns focus to the edit button', async () => {
     const user = setup()
     await user.dblClick(screen.getByText('Buy mlik'))
     await user.type(input(), ' and eggs{Escape}')
     expectNotEditing('Buy mlik')
+    expect(screen.getByRole('button', { name: 'Edit "Buy mlik"' })).toHaveFocus()
   })
 
   it('cancels when the input loses focus', async () => {
