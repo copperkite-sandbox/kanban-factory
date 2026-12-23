@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import { STORAGE_KEY } from './board.ts'
 
@@ -103,5 +103,45 @@ describe('editing a card title', () => {
     await user.keyboard('Buy milk{Enter}')
     expectNotEditing('Buy milk')
     expect(screen.getByRole('button', { name: 'Edit "Buy milk"' })).toHaveFocus()
+  })
+})
+
+describe('deleting a card', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  async function clickDelete(answer: boolean) {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        cards: [
+          { id: 'a', title: 'Buy milk', column: 'todo' },
+          { id: 'b', title: 'Walk dog', column: 'todo' },
+        ],
+      }),
+    )
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(answer)
+    render(<App />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Delete "Buy milk"' }))
+    return confirm
+  }
+  const savedTitles = () =>
+    JSON.parse(localStorage.getItem(STORAGE_KEY)!).cards.map((c: { title: string }) => c.title)
+
+  it('asks once, naming the card', async () => {
+    const confirm = await clickDelete(false)
+    expect(confirm).toHaveBeenCalledExactlyOnceWith('Delete "Buy milk"?')
+  })
+
+  it('keeps the card when cancelled', async () => {
+    await clickDelete(false)
+    expect(screen.getByText('Buy milk')).toBeInTheDocument()
+    expect(savedTitles()).toEqual(['Buy milk', 'Walk dog'])
+  })
+
+  it('removes only that card when confirmed', async () => {
+    await clickDelete(true)
+    expect(screen.queryByText('Buy milk')).not.toBeInTheDocument()
+    expect(screen.getByText('Walk dog')).toBeInTheDocument()
+    expect(savedTitles()).toEqual(['Walk dog'])
   })
 })
