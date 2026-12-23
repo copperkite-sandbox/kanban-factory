@@ -34,6 +34,48 @@ describe('App', () => {
   })
 })
 
+describe('column card counts', () => {
+  function setup() {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        cards: [
+          { id: 'a', title: 'Buy milk', column: 'todo' },
+          { id: 'b', title: 'Buy eggs', column: 'todo' },
+          { id: 'c', title: 'Pay rent', column: 'done' },
+        ],
+      }),
+    )
+    render(<App />)
+    return userEvent.setup()
+  }
+  const headings = () =>
+    screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+
+  it('shows the count in each column heading, including zero', () => {
+    setup()
+    expect(headings()).toEqual(['To Do (2)', 'Doing (0)', 'Done (1)'])
+  })
+
+  it('updates when a card is added', async () => {
+    const user = setup()
+    await user.type(screen.getByLabelText('New card title'), 'Walk dog{Enter}')
+    expect(headings()).toEqual(['To Do (3)', 'Doing (0)', 'Done (1)'])
+  })
+
+  it('updates both columns when a card is moved', async () => {
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: 'Move "Buy milk" right' }))
+    expect(headings()).toEqual(['To Do (1)', 'Doing (1)', 'Done (1)'])
+  })
+
+  it('updates when a card is deleted', async () => {
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: 'Delete "Pay rent"' }))
+    expect(headings()).toEqual(['To Do (2)', 'Doing (0)', 'Done (0)'])
+  })
+})
+
 describe('editing a card title', () => {
   function setup() {
     localStorage.setItem(
