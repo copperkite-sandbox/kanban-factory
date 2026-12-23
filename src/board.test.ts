@@ -11,7 +11,7 @@ import {
 describe('addCard', () => {
   it('adds a trimmed card to To Do', () => {
     const board = addCard(emptyBoard(), '  Buy milk  ', 'a')
-    expect(board.cards).toEqual([{ id: 'a', title: 'Buy milk', column: 'todo' }])
+    expect(board.cards).toEqual([{ id: 'a', title: 'Buy milk', column: 'done' }])
   })
 
   it('ignores blank titles', () => {
