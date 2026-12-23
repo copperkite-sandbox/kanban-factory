@@ -8,7 +8,7 @@ Based on Chapter 7 of Matt Pocock's *Software Factories for Real Engineers*.
 
 ## Status
 
-A minimal board works (add, edit, move and delete cards). The factory's smoke, implement and review agents are running.
+A minimal board works (add, edit, move and delete cards). The factory's explore, implement and review agents are running.
 
 ## Working on this repo
 
@@ -38,6 +38,7 @@ is pinned to an exact version; upgrade it on purpose.
 
 | Label | Workflow | What happens |
 |---|---|---|
+| `agent:explore` | `agent-explore.yml` | An agent explores **every** issue labelled `agent:explore` as a batch, closes duplicates, and gives each a verdict: `easy-call`, `needs-a-human` or `blocked`. Easy calls get `easy-call` (or `agent:implement` if the repo variable `FACTORY_AUTO_IMPLEMENT` is `true`). |
 | `agent:smoke` | `agent-smoke.yml` | An agent reads the issue and replies. Changes nothing. |
 | `agent:implement` | `agent-implement.yml` | An agent builds the issue and opens a **draft** PR, then adds `agent:review`. |
 | `agent:review` (on a PR) | `agent-review.yml` | A fresh agent reviews the PR against the issue and `CODING_STANDARDS.md`, fixes what it can, posts a verdict and marks it ready. You merge. |
