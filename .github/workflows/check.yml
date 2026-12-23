@@ -1,0 +1,39 @@
+# CHECK
+#
+# The factory's first brake. Runs `npm run check` (type check, lint, tests)
+# on every pull request into main, and again after each merge. The
+# protect-main ruleset requires this job to pass before a PR can merge, so
+# agent-written code gets the same gate as human-written code.
+#
+# Node comes from .node-version, so CI always matches local machines.
+
+name: Check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# A newer push to the same PR cancels the older run.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: npm run check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
