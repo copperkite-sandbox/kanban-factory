@@ -26,3 +26,21 @@ A minimal board works (add, move and delete cards). The factory workflows don't 
 
 Stack: Vite, React and TypeScript. Cards are saved in the browser's localStorage.
 Tests use Vitest and Testing Library; linting uses oxlint.
+
+## The factory
+
+Agents run in GitHub Actions, started by labels on issues. Each agent is a
+[Sandcastle](https://www.npmjs.com/package/@ai-hero/sandcastle) script under
+`.sandcastle/agent-workflows/<task>/` with its `prompt.md` next to it. Sandcastle
+is pinned to an exact version; upgrade it on purpose.
+
+| Label | Workflow | What happens |
+|---|---|---|
+| `agent:smoke` | `agent-smoke.yml` | An agent reads the issue and replies. Changes nothing. |
+
+The agent never holds a GitHub token: only the workflow steps before and after it do.
+To try an agent locally (uses your own Claude login):
+
+```powershell
+$env:TICKET_FILE="ticket.md"; $env:REPLY_FILE="reply.md"; npx tsx .sandcastle/agent-workflows/smoke/smoke.ts
+```
