@@ -74,8 +74,8 @@ jobs:
       SPEC_FILE: /tmp/review-spec.md
       VERDICT_FILE: /tmp/review-verdict.md
       COMMENTS_FILE: /tmp/review-comments.json
-      FACTORY_DIR: ${{ runner.temp }}/factory
-      STANDARDS_FILE: ${{ runner.temp }}/factory/CODING_STANDARDS.md
+      FACTORY_DIR: /tmp/factory
+      STANDARDS_FILE: /tmp/factory/CODING_STANDARDS.md
 
     steps:
       - name: Transition labels
