@@ -28,7 +28,7 @@ export const MODELS = {
 // OpenCode, ...), swap `sandcastle.claudeCode` for that provider.
 export const claudeAgent = (
   model: string = MODELS.build,
-  options: { maxTurns?: number } = {},
+  options: Pick<sandcastle.ClaudeCodeOptions, 'maxTurns' | 'permissionMode'> = {},
 ) => {
   const token = process.env.CLAUDE_CODE_OAUTH_TOKEN
   return sandcastle.claudeCode(model, {

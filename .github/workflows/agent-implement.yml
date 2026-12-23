@@ -1,0 +1,241 @@
+name: Agent - Implement A Ticket
+
+# Adapted from the course's agent-implement.yml (Chapter 7).
+#
+# WHAT TRIGGERS IT
+#   Someone puts the `agent:implement` label on an issue. Only people with
+#   triage access or higher can add labels, so the label is your approval.
+#
+# WHAT IT DOES
+#   Checks the repo out, gives a Sandcastle agent the ticket, lets it build and
+#   commit (every commit goes through the pre-commit hook, `npm run check`),
+#   pushes its branch and opens a DRAFT pull request. Then it adds
+#   `agent:review` to the PR, which starts the reviewer (once agent-review.yml
+#   exists). The merge stays a human's.
+#
+#   Every run pushes to a branch of its own, `agent/issue-<n>-<run id>`, so a
+#   retry never collides with an earlier run. Two runs on one ticket means two
+#   pull requests; close the one you don't want.
+#
+#   The agent is .sandcastle/agent-workflows/implement/implement.ts, with its
+#   prompt next to it in prompt.md. House rules: CODING_STANDARDS.md.
+#
+# WHAT IT NEEDS
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN - the agent's token.
+#   secrets.FACTORY_PAT - fine-grained PAT on this repo (Actions, Contents,
+#     Issues, Pull requests, Workflows: read/write). The built-in GITHUB_TOKEN
+#     can't open a pull request, and a label it adds starts no workflow.
+#   secrets.GITHUB_TOKEN - only for the checkout, shrunk by `permissions:`.
+#
+# WHERE THE TOKENS GO
+#   GH_TOKEN is set on the steps that call GitHub, never on the job. The
+#   agent's step, and every step that runs code the agent wrote, has no GitHub
+#   token. The checkout keeps none (`persist-credentials: false`), and the push
+#   hands git the token for that one command with hooks switched off.
+#
+#   That keeps the token out of the agent's way. It is not a wall: the agent
+#   runs on the same machine, unsandboxed. The real defence is who can reach
+#   the agent at all: only a collaborator's label starts it, and only
+#   collaborators' comments are passed to it.
+#
+# A CAUTION THAT COMES WITH IT
+#   `issues: labeled` cannot come from a fork. Never copy this onto
+#   `pull_request_target`, which runs fork code with this job's secrets.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read # the checkout
+
+# One run per ticket. A second label on the same issue waits for the first.
+concurrency:
+  group: agent-implement-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  implement:
+    if: github.event.label.name == 'agent:implement'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TICKET_FILE: /tmp/ticket.md
+      PR_BODY_FILE: /tmp/pr-body.md
+
+    steps:
+      - name: Transition labels
+        # The trigger comes off, so adding it again is how you retry.
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          gh issue edit "$ISSUE_NUMBER" --remove-label "agent:implement" || true
+          gh issue edit "$ISSUE_NUMBER" --remove-label "agent:blocked" || true
+          gh issue edit "$ISSUE_NUMBER" --add-label "agent:in-progress"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies
+        # Also installs the pre-commit hook, through husky's `prepare` script.
+        run: npm ci
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Open the branch
+        id: branch
+        run: |
+          set -euo pipefail
+          git config user.name "kanban-factory[bot]"
+          git config user.email "kanban-factory[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          # Where the agent starts. Anything after this is a commit it made.
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # If husky didn't install the hook, the agent's commits would skip
+          # the checks without anyone noticing.
+          if [ "$(git config core.hooksPath)" != ".husky/_" ]; then
+            echo "::error::The pre-commit hook is not installed (core.hooksPath is '$(git config core.hooksPath)')."
+            exit 1
+          fi
+
+      - name: Read the ticket
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          # Only comments from people with write access reach the agent. The
+          # factory's own status comments carry a hidden tag and are dropped.
+          gh issue view "$ISSUE_NUMBER" --json number,title,body,comments \
+            | jq '.comments |= map(select(
+                (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR"))
+                and (.body | contains("<!-- factory:status -->") | not)))' \
+            > /tmp/ticket.json
+          jq -r '
+            "# " + .title + "\n\n" + (.body // "")
+            + (if (.comments | length) > 0
+               then "\n\n## Comments\n"
+                 + ([.comments[] | "\n### " + .author.login + " (" + .createdAt + ")\n\n" + .body + "\n"] | join(""))
+               else "" end)
+          ' /tmp/ticket.json > "$TICKET_FILE"
+          cat "$TICKET_FILE"
+
+      - name: Build the ticket
+        # The only token here is the agent's own.
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: npx tsx .sandcastle/agent-workflows/implement/implement.ts
+
+      - name: Check the agent committed
+        # No commit means no pull request, and the run goes red rather than
+        # green-and-empty.
+        env:
+          BASE: ${{ steps.branch.outputs.base }}
+        run: |
+          set -euo pipefail
+          commits=$(git rev-list --count "$BASE..HEAD")
+          if [ "$commits" -eq 0 ]; then
+            echo "::error::The agent finished without committing anything. Nothing to open a PR for."
+            git status --short
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::The agent left uncommitted changes. The PR would not contain them."
+            git status --short
+            exit 1
+          fi
+          if ! git diff --quiet "$BASE..HEAD" -- .github/ .sandcastle/; then
+            echo "::error::The agent changed .github/ or .sandcastle/, which it must leave alone."
+            git diff --stat "$BASE..HEAD" -- .github/ .sandcastle/
+            exit 1
+          fi
+          git log --oneline "$BASE..HEAD"
+
+      - name: Push
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          # The token exists for this one command. Hooks are off, so nothing
+          # the agent wrote runs while it does.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c core.hooksPath=/dev/null \
+            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/${BRANCH}"
+
+      - name: Open the draft pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          title="$(gh issue view "$ISSUE_NUMBER" --json title --jq .title)"
+          [ -s "$PR_BODY_FILE" ] || echo "Built by the implementer workflow." > "$PR_BODY_FILE"
+          {
+            echo ""
+            echo "---"
+            echo ""
+            echo "Closes #${ISSUE_NUMBER}. Built unattended by [this run](${RUN_URL})."
+            echo "It stays a draft until it has been reviewed."
+          } >> "$PR_BODY_FILE"
+          url="$(gh pr create \
+            --draft \
+            --base "${{ github.event.repository.default_branch }}" \
+            --head "$BRANCH" \
+            --title "$title" \
+            --body-file "$PR_BODY_FILE")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the pull request to the reviewer
+        # FACTORY_PAT, because a label added with GITHUB_TOKEN starts no
+        # workflow. No `|| true`: if the hand-off fails, the run goes red.
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+        run: gh pr edit "$PR_URL" --add-label "agent:review"
+
+      - name: Mark blocked on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh issue edit "$ISSUE_NUMBER" --add-label "agent:blocked" || true
+
+      - name: Report back on the ticket
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          JOB_STATUS: ${{ job.status }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+        run: |
+          where=""
+          [ -n "$PR_URL" ] && where=" Pull request: ${PR_URL}, from \`${BRANCH}\`."
+          retry=""
+          if [ "$JOB_STATUS" = "failure" ]; then
+            if [ -n "$PR_URL" ]; then
+              retry=" The pull request was not handed to the reviewer. Add \`agent:review\` to it to have it reviewed."
+            else
+              retry=" Re-add \`agent:implement\` to retry."
+            fi
+          fi
+          gh issue comment "$ISSUE_NUMBER" --body \
+            "Implementer run **${JOB_STATUS}**: [logs](${RUN_URL}).${where}${retry} <!-- factory:status -->"
+
+      - name: Always remove in-progress
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh issue edit "$ISSUE_NUMBER" --remove-label "agent:in-progress" || true
