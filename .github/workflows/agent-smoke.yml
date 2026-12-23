@@ -39,9 +39,10 @@ on:
 permissions:
   contents: read # the checkout
 
-# One run per issue at a time.
+# One run per issue at a time. Any other label gets a throwaway group, so it
+# never queues behind a running smoke test.
 concurrency:
-  group: agent-smoke-${{ github.event.issue.number }}
+  group: ${{ github.event.label.name == 'agent:smoke' && format('agent-smoke-{0}', github.event.issue.number) || format('ignore-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:

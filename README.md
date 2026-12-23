@@ -8,7 +8,7 @@ Based on Chapter 7 of Matt Pocock's *Software Factories for Real Engineers*.
 
 ## Status
 
-A minimal board works (add, move and delete cards). The factory workflows don't exist yet.
+A minimal board works (add, move and delete cards). The factory's smoke, implement and review agents are running.
 
 ## Working on this repo
 
@@ -40,6 +40,7 @@ is pinned to an exact version; upgrade it on purpose.
 |---|---|---|
 | `agent:smoke` | `agent-smoke.yml` | An agent reads the issue and replies. Changes nothing. |
 | `agent:implement` | `agent-implement.yml` | An agent builds the issue and opens a **draft** PR, then adds `agent:review`. |
+| `agent:review` (on a PR) | `agent-review.yml` | A fresh agent reviews the PR against the issue and `CODING_STANDARDS.md`, fixes what it can, posts a verdict and marks it ready. You merge. |
 
 The agent never holds a GitHub token: only the workflow steps before and after it do.
 To try an agent locally (uses your own Claude login):

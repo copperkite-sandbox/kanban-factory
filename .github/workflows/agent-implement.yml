@@ -49,9 +49,10 @@ on:
 permissions:
   contents: read # the checkout
 
-# One run per ticket. A second label on the same issue waits for the first.
+# One run per ticket. A second trigger label on the same issue waits for the
+# first. Any other label gets a throwaway group, so it never queues behind it.
 concurrency:
-  group: agent-implement-${{ github.event.issue.number }}
+  group: ${{ github.event.label.name == 'agent:implement' && format('agent-implement-{0}', github.event.issue.number) || format('ignore-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
