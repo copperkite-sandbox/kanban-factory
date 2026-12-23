@@ -1,0 +1,267 @@
+name: Agent - Review A Pull Request
+
+# Adapted from the course's agent-review.yml (Chapter 7).
+#
+# WHAT TRIGGERS IT
+#   The `agent:review` label on a pull request. The implementer adds it to
+#   every PR it opens. Add it by hand to review again.
+#
+# IT IS MEMORY-LESS
+#   It shares nothing with the implementer run: no session, no transcript, no
+#   PR-description reasoning taken on trust. It reads three primary sources:
+#   the diff, CODING_STANDARDS.md, and the issue the PR closes. An implementer
+#   that argued itself into a shortcut would argue a reviewer that shares its
+#   context into the same shortcut. A reviewer that never saw the argument
+#   can't be.
+#
+#   The agent is .sandcastle/agent-workflows/review/review.ts, with its prompt
+#   next to it in prompt.md.
+#
+# IT FIXES WHAT IT CAN
+#   Every finding that doesn't need a human decision is fixed as a commit on
+#   the PR's branch. The rest become inline comments on their lines. The push
+#   is never forced: if the branch moved during the run, the fixes go to
+#   `<branch>-<run id>` as a separate draft PR, and the original gets
+#   `agent:blocked` so a person picks one.
+#
+# HOW IT ENDS
+#   It posts the verdict (Standards and Spec, PASS or CHANGES REQUESTED) and
+#   marks the PR ready for review, on a fail as well as a pass. Ready is not
+#   approved. The merge stays a human's.
+#
+# WHAT IT NEEDS
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN - the agent's token.
+#   secrets.FACTORY_PAT - pushes the fixes, posts the verdict and comments,
+#     marks the PR ready. Never in the agent's step.
+#   secrets.GITHUB_TOKEN - only for the checkout.
+#
+# A CAUTION THAT COMES WITH IT
+#   `pull_request`, not `pull_request_target`: a fork's PR gets no secrets, so
+#   this workflow won't review it. That's the right trade. Reviewing a
+#   stranger's code with a writable token is how a factory gets robbed.
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read # the checkout
+
+# One review per PR, never cancelled (that would lose its commits). Only the
+# trigger label joins the group; any other label gets a throwaway group, so
+# it never queues behind a running review.
+concurrency:
+  group: ${{ github.event.label.name == 'agent:review' && format('agent-review-{0}', github.event.pull_request.number) || format('ignore-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.event.label.name == 'agent:review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      FALLBACK_BRANCH: ${{ github.event.pull_request.head.ref }}-${{ github.run_id }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      SPEC_FILE: /tmp/review-spec.md
+      VERDICT_FILE: /tmp/review-verdict.md
+      COMMENTS_FILE: /tmp/review-comments.json
+
+    steps:
+      - name: Transition labels
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          gh pr edit "$PR_NUMBER" --remove-label "agent:review" || true
+          gh pr edit "$PR_NUMBER" --remove-label "agent:blocked" || true
+          gh pr edit "$PR_NUMBER" --add-label "agent:in-progress"
+
+      - name: Checkout the pull request
+        uses: actions/checkout@v7
+        with:
+          # The PR's head, so the fixes are commits on top of it. Full history,
+          # so the agent can diff against the base.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read the ticket this PR closes
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          # The one thing read from the PR is which issue it closes. The spec
+          # itself comes from the issue, not from the PR's description.
+          gh pr view "$PR_NUMBER" --json body --jq .body > /tmp/pr-body.md
+          issue=$(grep -oiE '(closes|fixes|resolves) #[0-9]+' /tmp/pr-body.md \
+            | head -n1 | grep -oE '[0-9]+' || true)
+          if [ -n "$issue" ]; then
+            # Comments from people with write access are part of the spec
+            # (answers to open questions). Factory status comments are not.
+            gh issue view "$issue" --json number,title,body,comments \
+              | jq -r '
+                  .comments |= map(select(
+                    (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR"))
+                    and (.body | contains("<!-- factory:status -->") | not)))
+                  | "# Ticket #" + (.number|tostring) + ": " + .title + "\n\n" + (.body // "")
+                  + (if (.comments | length) > 0
+                     then "\n\n## Comments\n" + ([.comments[] | "\n### " + .author.login + "\n\n" + .body + "\n"] | join(""))
+                     else "" end)' \
+              > "$SPEC_FILE"
+          else
+            echo "No spec available: this PR does not say which ticket it closes." > "$SPEC_FILE"
+          fi
+          cat "$SPEC_FILE"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Open the branch
+        run: |
+          set -euo pipefail
+          git config user.name "kanban-factory[bot]"
+          git config user.email "kanban-factory[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          if [ "$(git config core.hooksPath)" != ".husky/_" ]; then
+            echo "::error::The pre-commit hook is not installed (core.hooksPath is '$(git config core.hooksPath)')."
+            exit 1
+          fi
+
+      - name: Review the pull request
+        # The only token here is the agent's own.
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: npx tsx .sandcastle/agent-workflows/review/review.ts
+
+      - name: Check the review's commits
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::warning::The review left uncommitted changes. Only its commits are pushed."
+            git status --short
+          fi
+          if ! git diff --quiet "$HEAD_SHA..HEAD" -- .github/ .sandcastle/; then
+            echo "::error::The review changed .github/ or .sandcastle/, which it must leave alone."
+            exit 1
+          fi
+
+      - name: Push the review's fixes
+        id: push
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD)" = "$HEAD_SHA" ]; then
+            echo "The review made no commits. Nothing to push."
+            exit 0
+          fi
+          git log --oneline "$HEAD_SHA..HEAD"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          push_to() {
+            git -c core.hooksPath=/dev/null \
+              -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+              push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/$1"
+          }
+          # Not forced: if someone pushed during the run, this is rejected.
+          if push_to "$BRANCH"; then
+            exit 0
+          fi
+          echo "::warning::The push to $BRANCH was rejected. Pushing the fixes to $FALLBACK_BRANCH instead."
+          push_to "$FALLBACK_BRANCH"
+          echo "fallback=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open a pull request for the rejected push
+        id: fallback
+        if: steps.push.outputs.fallback == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          {
+            echo "The review of #${PR_NUMBER} committed fixes on top of \`${BRANCH}\`, but the branch"
+            echo "moved during the run and the push was rejected. These are those fixes, so they"
+            echo "aren't lost. Keep this PR or #${PR_NUMBER}, and close the other."
+            echo ""
+            echo "Built unattended by [this run](${RUN_URL})."
+          } > /tmp/review-fallback.md
+          url="$(gh pr create --draft --base "$BASE_REF" --head "$FALLBACK_BRANCH" \
+            --title "$(gh pr view "$PR_NUMBER" --json title --jq .title) (review run ${{ github.run_id }})" \
+            --body-file /tmp/review-fallback.md)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Post the verdict
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          FALLBACK: ${{ steps.push.outputs.fallback }}
+          FALLBACK_URL: ${{ steps.fallback.outputs.url }}
+        run: |
+          set -euo pipefail
+          [ -s "$VERDICT_FILE" ] || \
+            echo "The review run produced no verdict. See the logs. Re-add \`agent:review\` to retry." > "$VERDICT_FILE"
+          if [ "$FALLBACK" = "true" ]; then
+            {
+              echo ""
+              echo "The push of this review's fixes to \`$BRANCH\` was **rejected**: the branch moved during the run."
+              echo "The fixes are on \`$FALLBACK_BRANCH\`${FALLBACK_URL:+, opened as ${FALLBACK_URL}}. Keep one of the two PRs."
+            } >> "$VERDICT_FILE"
+          fi
+          {
+            echo ""
+            echo "---"
+            echo "_Review agent, [logs](${RUN_URL}). It saw the diff, the standards and the ticket, and nothing else._"
+          } >> "$VERDICT_FILE"
+          gh pr comment "$PR_NUMBER" --body-file "$VERDICT_FILE"
+
+      - name: Post the inline comments
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          TARGET: ${{ steps.fallback.outputs.number || github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$(jq '.comments | length' "$COMMENTS_FILE")" -eq 0 ]; then
+            echo "No inline comments: the review fixed or passed everything."
+            exit 0
+          fi
+          gh api --method POST "repos/$GH_REPO/pulls/$TARGET/reviews" --input "$COMMENTS_FILE" --silent
+
+      - name: Mark the pull request ready
+        # Only when a real verdict was posted (it has the "## Standards:"
+        # heading), pass or fail. If the agent broke, nobody has read the PR,
+        # so it stays a draft.
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          if grep -q '## Standards:' "$VERDICT_FILE"; then
+            gh pr ready "$PR_NUMBER"
+          else
+            echo "No verdict, so the PR stays a draft."
+          fi
+
+      - name: Mark blocked on failure or a rejected push
+        if: failure() || steps.push.outputs.fallback == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh pr edit "$PR_NUMBER" --add-label "agent:blocked" || true
+
+      - name: Always remove in-progress
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh pr edit "$PR_NUMBER" --remove-label "agent:in-progress" || true
