@@ -31,3 +31,8 @@ Last, write {{PR_BODY_FILE}} in Markdown with these sections:
 ## Assumptions
 
 Keep it short and plain. A reviewer reads it before the diff.
+
+When everything above is done, end your last message with a one-line summary
+inside a `<done>` tag, like this:
+
+<done>Added in-place title editing, with 7 new tests.</done>

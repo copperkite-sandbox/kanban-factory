@@ -27,6 +27,10 @@ rule belongs here only if breaking it has cost us something, or would.
   behaviour gets a Testing Library test in `src/App.test.tsx`.
 - Find elements by role and label (`getByRole`, `getByLabelText`), the way a
   user would, not by class name.
+- **Every behaviour you add needs a test that fails when that behaviour is
+  removed.** Guards and edge cases count: an `if` that ignores a key press, a
+  focus that moves after an action, a value that gets trimmed. If you can
+  delete a line of your change and every test still passes, a test is missing.
 - Finish with more passing tests than you started with, and none failing.
 
 ## UI
