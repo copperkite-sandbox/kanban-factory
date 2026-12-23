@@ -9,7 +9,8 @@ import { diffLines } from './diff-lines.ts'
 import { type ReviewComment, reviewSchema } from './review-schema.ts'
 
 // The reviewer. Memory-less: it shares nothing with the implementer run and
-// sees only the diff, CODING_STANDARDS.md and the ticket. It fixes and
+// sees only the diff, the standards and the ticket. The workflow runs this
+// script, and gives it the standards, from the base branch, not from the PR. It fixes and
 // commits what doesn't need a human, writes a verdict file, and returns the
 // findings it left as structured output. This script turns those into the
 // inline review comments and the verdict's "Left for you" lists. The
@@ -34,6 +35,7 @@ const result = await sandcastle.run({
     BRANCH: required('BRANCH'),
     BASE_REF,
     SPEC_FILE: required('SPEC_FILE'),
+    STANDARDS_FILE: required('STANDARDS_FILE'),
     VERDICT_FILE,
     SCHEMA: JSON.stringify(z.toJSONSchema(reviewSchema), null, 2),
   },

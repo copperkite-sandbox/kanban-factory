@@ -24,4 +24,7 @@ await sandcastle.run({
     TICKET_FILE: required('TICKET_FILE'),
     PR_BODY_FILE: required('PR_BODY_FILE'),
   },
+  // The prompt ends with a <done> summary, so the run ends cleanly when the
+  // agent says it's finished.
+  completionSignal: '</done>',
 })

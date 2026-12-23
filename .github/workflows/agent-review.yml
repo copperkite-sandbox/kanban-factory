@@ -15,7 +15,10 @@ name: Agent - Review A Pull Request
 #   can't be.
 #
 #   The agent is .sandcastle/agent-workflows/review/review.ts, with its prompt
-#   next to it in prompt.md.
+#   next to it in prompt.md. Both, and CODING_STANDARDS.md, are taken from the
+#   BASE branch, not from the PR. A PR can't rewrite the reviewer or the rules
+#   it's judged by, and a PR opened before the reviewer existed can still be
+#   reviewed.
 #
 # IT FIXES WHAT IT CAN
 #   Every finding that doesn't need a human decision is fixed as a commit on
@@ -71,6 +74,8 @@ jobs:
       SPEC_FILE: /tmp/review-spec.md
       VERDICT_FILE: /tmp/review-verdict.md
       COMMENTS_FILE: /tmp/review-comments.json
+      FACTORY_DIR: ${{ runner.temp }}/factory
+      STANDARDS_FILE: ${{ runner.temp }}/factory/CODING_STANDARDS.md
 
     steps:
       - name: Transition labels
@@ -130,6 +135,18 @@ jobs:
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code
 
+      - name: Take the reviewer and the standards from the base branch
+        # Outside the checkout, so the agent can't commit them by accident.
+        # node_modules is the PR's, linked in, because the scripts need
+        # Sandcastle and zod.
+        run: |
+          set -euo pipefail
+          mkdir -p "$FACTORY_DIR"
+          # package.json comes too: it marks the scripts as ES modules.
+          git archive "origin/$BASE_REF" .sandcastle CODING_STANDARDS.md package.json | tar -x -C "$FACTORY_DIR"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$FACTORY_DIR/node_modules"
+          ls "$FACTORY_DIR/.sandcastle/agent-workflows/review"
+
       - name: Open the branch
         run: |
           set -euo pipefail
@@ -145,7 +162,7 @@ jobs:
         # The only token here is the agent's own.
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: npx tsx .sandcastle/agent-workflows/review/review.ts
+        run: npx tsx "$FACTORY_DIR/.sandcastle/agent-workflows/review/review.ts"
 
       - name: Check the review's commits
         run: |
