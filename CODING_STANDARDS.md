@@ -1,0 +1,46 @@
+# Coding standards
+
+The rules for this repo, for humans and agents alike. Keep this file short: a
+rule belongs here only if breaking it has cost us something, or would.
+
+## Structure
+
+- **Board logic lives in `src/board.ts`**, as plain functions that take a board
+  and return a new one. No React, no `localStorage`, no DOM in there.
+- **`src/App.tsx` only renders and wires events** to those functions. If a
+  component needs an `if` about board rules, that rule belongs in `board.ts`.
+- New areas of logic get their own module next to `board.ts`, with a small
+  entry point a test can call.
+
+## Data
+
+- The board is saved to `localStorage` under `STORAGE_KEY`. **Boards saved by
+  older versions must still load.** When you add a field to `Card`, make it
+  optional or give old cards a default in `parseBoard`, and add a test with an
+  old-format board. A board that fails validation loads as empty, which looks
+  to the user like losing every card.
+- Never mutate a board or card in place. Return new objects.
+
+## Tests
+
+- Ship tests with the code. Logic gets unit tests in `src/*.test.ts`; user
+  behaviour gets a Testing Library test in `src/App.test.tsx`.
+- Find elements by role and label (`getByRole`, `getByLabelText`), the way a
+  user would, not by class name.
+- Finish with more passing tests than you started with, and none failing.
+
+## UI
+
+- Every control needs an accessible name (`aria-label` when there is no visible text).
+- Keyboard users must be able to do everything a mouse user can.
+- Plain CSS in `src/App.css`. No CSS frameworks.
+
+## Dependencies
+
+- Don't add a runtime dependency for something a few lines of code can do.
+  Any new dependency needs a sentence in the PR saying why.
+
+## Checks
+
+- `npm run check` (types, lint, tests) must pass, and so must `npm run build`.
+  The pre-commit hook runs `npm run check` on every commit. Don't bypass it.

@@ -11,7 +11,8 @@
     "lint": "oxlint --deny-warnings",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "prepare": "husky"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -26,6 +27,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "husky": "9.1.7",
     "jsdom": "^31.3.0",
     "oxlint": "^1.98.0",
     "tsx": "4.23.16",

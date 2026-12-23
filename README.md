@@ -15,6 +15,8 @@ A minimal board works (add, move and delete cards). The factory workflows don't 
 - Node 26 LTS (see `.node-version`), with the npm that ships with it (11.x). Don't upgrade npm separately.
 - Run `npm` from Windows only, never from both Windows and WSL in the same checkout.
 - `main` is protected: every change goes in through a pull request.
+- A pre-commit hook runs `npm run check` on every commit (installed by `npm install`).
+- House rules for humans and agents: [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
 
 ## Commands
 
@@ -37,6 +39,7 @@ is pinned to an exact version; upgrade it on purpose.
 | Label | Workflow | What happens |
 |---|---|---|
 | `agent:smoke` | `agent-smoke.yml` | An agent reads the issue and replies. Changes nothing. |
+| `agent:implement` | `agent-implement.yml` | An agent builds the issue and opens a **draft** PR, then adds `agent:review`. |
 
 The agent never holds a GitHub token: only the workflow steps before and after it do.
 To try an agent locally (uses your own Claude login):
