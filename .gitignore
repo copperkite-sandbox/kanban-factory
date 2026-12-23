@@ -31,3 +31,6 @@ Thumbs.db
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Sandcastle run logs
+.sandcastle/logs/

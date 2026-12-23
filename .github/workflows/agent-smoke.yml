@@ -1,0 +1,141 @@
+name: Agent - Smoke Test
+
+# The factory's first agent, and the safest one. It changes nothing.
+#
+# WHAT TRIGGERS IT
+#   Someone puts the `agent:smoke` label on an issue. Only people with triage
+#   access or higher can add labels, so on this public repo strangers can open
+#   issues but cannot start the agent.
+#
+# WHAT IT DOES
+#   Reads the issue, runs a Sandcastle agent that may look around the repo with
+#   read-only tools, and posts the agent's reply as a comment. It proves every
+#   piece the real factory needs: the label trigger, FACTORY_PAT for talking to
+#   GitHub, CLAUDE_CODE_OAUTH_TOKEN for the agent, and Sandcastle itself.
+#
+#   The agent is .sandcastle/agent-workflows/smoke/smoke.ts, with its prompt
+#   next to it in prompt.md.
+#
+# WHAT IT NEEDS
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN - the agent's token, from `claude setup-token`.
+#   secrets.FACTORY_PAT - fine-grained PAT on this repo (Issues, Pull requests,
+#     Contents, Workflows, Actions: read/write). Used by the steps that talk
+#     to GitHub, never by the agent's step.
+#   secrets.GITHUB_TOKEN - only for the checkout, shrunk by `permissions:`.
+#
+# WHERE THE TOKENS GO (the design from the course)
+#   GH_TOKEN is set on the steps that call GitHub, never on the job. The
+#   agent's step has only the Claude token. The checkout keeps no credentials
+#   (`persist-credentials: false`).
+#
+# A CAUTION THAT COMES WITH IT
+#   `issues: labeled` cannot come from a fork. Never copy this onto
+#   `pull_request_target`, which runs fork code with this job's secrets.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read # the checkout
+
+# One run per issue at a time.
+concurrency:
+  group: agent-smoke-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    # Every other label stops here, for free.
+    if: github.event.label.name == 'agent:smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TICKET_FILE: /tmp/ticket.md
+      REPLY_FILE: /tmp/smoke-reply.md
+
+    steps:
+      - name: Transition labels
+        # The trigger comes off, so adding it again is how you retry.
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          gh issue edit "$ISSUE_NUMBER" --remove-label "agent:smoke" || true
+          gh issue edit "$ISSUE_NUMBER" --remove-label "agent:blocked" || true
+          gh issue edit "$ISSUE_NUMBER" --add-label "agent:in-progress"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Read the ticket
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          # Only comments from people with write access reach the agent, and
+          # the factory's own status comments (tagged) are left out.
+          gh issue view "$ISSUE_NUMBER" --json number,title,body,comments \
+            | jq '.comments |= map(select(
+                (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR"))
+                and (.body | contains("<!-- factory:status -->") | not)))' \
+            > /tmp/ticket.json
+          jq -r '
+            "# " + .title + "\n\n" + (.body // "")
+            + (if (.comments | length) > 0
+               then "\n\n## Comments\n"
+                 + ([.comments[] | "\n### " + .author.login + "\n\n" + .body + "\n"] | join(""))
+               else "" end)
+          ' /tmp/ticket.json > "$TICKET_FILE"
+          cat "$TICKET_FILE"
+
+      - name: Run the smoke agent
+        # The only token here is the agent's own.
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: npx tsx .sandcastle/agent-workflows/smoke/smoke.ts
+
+      - name: Post the reply
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          {
+            cat "$REPLY_FILE"
+            echo ""
+            echo "---"
+            echo "_Smoke-test agent, [run logs](${RUN_URL})._"
+          } > /tmp/comment.md
+          gh issue comment "$ISSUE_NUMBER" --body-file /tmp/comment.md
+
+      - name: Mark blocked on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          gh issue edit "$ISSUE_NUMBER" --add-label "agent:blocked" || true
+          gh issue comment "$ISSUE_NUMBER" --body \
+            "Smoke test **failed**. [Logs](${RUN_URL}). Re-add \`agent:smoke\` to retry. <!-- factory:status -->" || true
+
+      - name: Always remove in-progress
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh issue edit "$ISSUE_NUMBER" --remove-label "agent:in-progress" || true
