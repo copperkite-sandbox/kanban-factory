@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import App from './App.tsx'
@@ -84,6 +84,15 @@ describe('editing a card title', () => {
     await user.clear(input())
     await user.type(input(), '  {Enter}')
     expectNotEditing('Buy mlik')
+  })
+
+  it.each(['Enter', 'Escape'])('keeps editing when %s belongs to an IME', async (key) => {
+    const user = setup()
+    await user.dblClick(screen.getByText('Buy mlik'))
+    await user.type(input(), '!')
+    fireEvent.keyDown(input(), { key, isComposing: true })
+    expect(input()).toHaveValue('Buy mlik!')
+    expect(savedTitle()).toBe('Buy mlik')
   })
 
   it('works from the keyboard and returns focus to the edit button', async () => {
