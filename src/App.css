@@ -58,6 +58,12 @@
   overflow-wrap: anywhere;
 }
 
+.card-title-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+}
+
 .card-actions {
   display: flex;
   gap: 0.25rem;

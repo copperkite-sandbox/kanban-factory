@@ -8,7 +8,7 @@ Based on Chapter 7 of Matt Pocock's *Software Factories for Real Engineers*.
 
 ## Status
 
-A minimal board works (add, move and delete cards). The factory workflows don't exist yet.
+A minimal board works (add, edit, move and delete cards). The factory workflows don't exist yet.
 
 ## Working on this repo
 
