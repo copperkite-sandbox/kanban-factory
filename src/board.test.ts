@@ -6,6 +6,7 @@ import {
   emptyBoard,
   moveCard,
   parseBoard,
+  renameCard,
 } from './board.ts'
 
 describe('addCard', () => {
@@ -17,6 +18,23 @@ describe('addCard', () => {
   it('ignores blank titles', () => {
     const board = emptyBoard()
     expect(addCard(board, '   ', 'a')).toBe(board)
+  })
+})
+
+describe('renameCard', () => {
+  const board = addCard(addCard(emptyBoard(), 'One', 'a'), 'Two', 'b')
+
+  it('sets a trimmed title on only the matching card', () => {
+    const renamed = renameCard(board, 'a', '  Uno  ')
+    expect(renamed.cards).toEqual([
+      { id: 'a', title: 'Uno', column: 'todo' },
+      { id: 'b', title: 'Two', column: 'todo' },
+    ])
+    expect(board.cards[0].title).toBe('One')
+  })
+
+  it('keeps the old title when the new one is blank', () => {
+    expect(renameCard(board, 'a', '   ')).toBe(board)
   })
 })
 

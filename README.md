@@ -8,7 +8,7 @@ Based on Chapter 7 of Matt Pocock's *Software Factories for Real Engineers*.
 
 ## Status
 
-A minimal board works (add, move and delete cards). The factory's smoke, implement and review agents are running.
+A minimal board works (add, edit, move and delete cards). The factory's smoke, implement and review agents are running.
 
 ## Working on this repo
 

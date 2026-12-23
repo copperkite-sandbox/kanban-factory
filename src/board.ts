@@ -27,6 +27,14 @@ export function addCard(board: Board, title: string, id: string): Board {
   return { cards: [...board.cards, { id, title: trimmed, column: 'todo' }] }
 }
 
+export function renameCard(board: Board, id: string, title: string): Board {
+  const trimmed = title.trim()
+  if (trimmed === '') return board
+  return {
+    cards: board.cards.map((card) => (card.id === id ? { ...card, title: trimmed } : card)),
+  }
+}
+
 export function moveCard(board: Board, id: string, direction: -1 | 1): Board {
   return {
     cards: board.cards.map((card) => {

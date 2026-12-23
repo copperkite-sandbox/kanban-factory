@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import App from './App.tsx'
@@ -31,5 +31,77 @@ describe('App', () => {
     )
     render(<App />)
     expect(screen.getByRole('region', { name: 'Done' })).toHaveTextContent('Saved card')
+  })
+})
+
+describe('editing a card title', () => {
+  function setup() {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ cards: [{ id: 'a', title: 'Buy mlik', column: 'doing' }] }),
+    )
+    render(<App />)
+    return userEvent.setup()
+  }
+  const input = () => screen.getByRole('textbox', { name: 'New title for "Buy mlik"' })
+  const savedTitle = () => JSON.parse(localStorage.getItem(STORAGE_KEY)!).cards[0].title
+
+  function expectNotEditing(title: string) {
+    expect(screen.queryByRole('textbox', { name: /^New title for/ })).not.toBeInTheDocument()
+    expect(screen.getByText(title)).toBeInTheDocument()
+    expect(savedTitle()).toBe(title)
+  }
+
+  it('saves on Enter after a double-click', async () => {
+    const user = setup()
+    await user.dblClick(screen.getByText('Buy mlik'))
+    expect(input()).toHaveFocus()
+    expect(input()).toHaveValue('Buy mlik')
+    await user.clear(input())
+    await user.type(input(), 'Buy milk{Enter}')
+    expectNotEditing('Buy milk')
+  })
+
+  it('cancels on Escape and returns focus to the edit button', async () => {
+    const user = setup()
+    await user.dblClick(screen.getByText('Buy mlik'))
+    await user.type(input(), ' and eggs{Escape}')
+    expectNotEditing('Buy mlik')
+    expect(screen.getByRole('button', { name: 'Edit "Buy mlik"' })).toHaveFocus()
+  })
+
+  it('cancels when the input loses focus', async () => {
+    const user = setup()
+    await user.dblClick(screen.getByText('Buy mlik'))
+    await user.type(input(), ' and eggs')
+    await user.click(screen.getByRole('heading', { name: 'Kanban' }))
+    expectNotEditing('Buy mlik')
+  })
+
+  it('keeps the old title when the new one is blank', async () => {
+    const user = setup()
+    await user.dblClick(screen.getByText('Buy mlik'))
+    await user.clear(input())
+    await user.type(input(), '  {Enter}')
+    expectNotEditing('Buy mlik')
+  })
+
+  it.each(['Enter', 'Escape'])('keeps editing when %s belongs to an IME', async (key) => {
+    const user = setup()
+    await user.dblClick(screen.getByText('Buy mlik'))
+    await user.type(input(), '!')
+    fireEvent.keyDown(input(), { key, isComposing: true })
+    expect(input()).toHaveValue('Buy mlik!')
+    expect(savedTitle()).toBe('Buy mlik')
+  })
+
+  it('works from the keyboard and returns focus to the edit button', async () => {
+    const user = setup()
+    screen.getByRole('button', { name: 'Edit "Buy mlik"' }).focus()
+    await user.keyboard('{Enter}')
+    await user.clear(input())
+    await user.keyboard('Buy milk{Enter}')
+    expectNotEditing('Buy milk')
+    expect(screen.getByRole('button', { name: 'Edit "Buy milk"' })).toHaveFocus()
   })
 })
