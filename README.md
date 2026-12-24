@@ -8,7 +8,7 @@ Based on Chapter 7 of Matt Pocock's *Software Factories for Real Engineers*.
 
 ## Status
 
-A minimal board works (add, edit, move and delete cards). The factory's explore, implement and review agents are running.
+A minimal board works (add, edit, move and delete cards and columns). The factory's explore, implement and review agents are running.
 
 ## Working on this repo
 
@@ -26,7 +26,7 @@ A minimal board works (add, edit, move and delete cards). The factory's explore,
 | `npm run check` | Type check, lint and tests. Must pass before anything merges. |
 | `npm run build` | Production build into `dist/` |
 
-Stack: Vite, React and TypeScript. Cards are saved in the browser's localStorage.
+Stack: Vite, React and TypeScript. Cards and columns are saved in the browser's localStorage.
 Tests use Vitest and Testing Library; linting uses oxlint.
 
 ## The factory

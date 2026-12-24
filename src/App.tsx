@@ -1,25 +1,42 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
-  COLUMNS,
-  COLUMN_TITLES,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import {
+  DESIGNATED_TITLE,
   STORAGE_KEY,
   addCard,
+  addColumn,
   cardsIn,
   deleteCard,
+  deleteColumn,
+  deleteColumnBlocker,
+  isColumnTitleTaken,
   moveCard,
+  moveColumn,
   parseBoard,
   renameCard,
+  renameColumn,
   type Board,
   type Card,
+  type Column,
 } from './board.ts'
 import FeedbackButton from './FeedbackButton.tsx'
 import './App.css'
+
+const takenMessage = (title: string) => `There is already a column called "${title.trim()}".`
 
 export default function App() {
   const [board, setBoard] = useState<Board>(() =>
     parseBoard(localStorage.getItem(STORAGE_KEY)),
   )
   const [title, setTitle] = useState('')
+  const [columnTitle, setColumnTitle] = useState('')
+  const [columnError, setColumnError] = useState<string | null>(null)
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(board))
@@ -36,6 +53,25 @@ export default function App() {
     setBoard((b) => deleteCard(b, card.id))
   }
 
+  function handleAddColumn(event: FormEvent) {
+    event.preventDefault()
+    if (isColumnTitleTaken(board, columnTitle)) {
+      setColumnError(takenMessage(columnTitle))
+      return
+    }
+    setBoard((b) => addColumn(b, columnTitle, crypto.randomUUID()))
+    setColumnTitle('')
+    setColumnError(null)
+  }
+
+  function handleDeleteColumn(column: Column) {
+    const count = cardsIn(board, column.id).length
+    const note =
+      count === 0 ? '' : ` Cards in it (${count}) will move to "${DESIGNATED_TITLE}".`
+    if (!window.confirm(`Delete column "${column.title}"?${note}`)) return
+    setBoard((b) => deleteColumn(b, column.id))
+  }
+
   return (
     <main className="app">
       <h1>Kanban</h1>
@@ -50,24 +86,46 @@ export default function App() {
         <button type="submit">Add card</button>
       </form>
 
+      <form className="add-column" onSubmit={handleAddColumn}>
+        <input
+          aria-label="New column name"
+          placeholder="Name a new column"
+          value={columnTitle}
+          onChange={(e) => {
+            setColumnTitle(e.target.value)
+            setColumnError(null)
+          }}
+        />
+        <button type="submit">Add column</button>
+        {columnError && <p role="alert">{columnError}</p>}
+      </form>
+
       <div className="board">
-        {COLUMNS.map((column) => (
-          <section key={column} className="column" aria-label={COLUMN_TITLES[column]}>
-            <h2>
-              {COLUMN_TITLES[column]} ({cardsIn(board, column).length})
-            </h2>
-            <ul>
-              {cardsIn(board, column).map((card) => (
-                <CardItem
-                  key={card.id}
-                  card={card}
-                  onRename={(newTitle) => setBoard((b) => renameCard(b, card.id, newTitle))}
-                  onMove={(direction) => setBoard((b) => moveCard(b, card.id, direction))}
-                  onDelete={() => handleDelete(card)}
-                />
-              ))}
-            </ul>
-          </section>
+        {board.columns.map((column, index) => (
+          <ColumnSection
+            key={column.id}
+            column={column}
+            count={cardsIn(board, column.id).length}
+            index={index}
+            isLast={index === board.columns.length - 1}
+            deleteBlocker={deleteColumnBlocker(board, column.id)}
+            isTitleTaken={(newTitle) => isColumnTitleTaken(board, newTitle, column.id)}
+            onRename={(newTitle) => setBoard((b) => renameColumn(b, column.id, newTitle))}
+            onMove={(direction) => setBoard((b) => moveColumn(b, column.id, direction))}
+            onDelete={() => handleDeleteColumn(column)}
+          >
+            {cardsIn(board, column.id).map((card) => (
+              <CardItem
+                key={card.id}
+                card={card}
+                inFirstColumn={index === 0}
+                inLastColumn={index === board.columns.length - 1}
+                onRename={(newTitle) => setBoard((b) => renameCard(b, card.id, newTitle))}
+                onMove={(direction) => setBoard((b) => moveCard(b, card.id, direction))}
+                onDelete={() => handleDelete(card)}
+              />
+            ))}
+          </ColumnSection>
         ))}
       </div>
 
@@ -76,65 +134,224 @@ export default function App() {
   )
 }
 
-interface CardItemProps {
-  card: Card
-  onRename: (title: string) => void
-  onMove: (direction: -1 | 1) => void
-  onDelete: () => void
+interface TitleInputProps {
+  label: string
+  title: string
+  onChange?: () => void
+  onSave: (title: string) => void
+  onCancel: () => void
+  onBlur: () => void
 }
 
-function CardItem({ card, onRename, onMove, onDelete }: CardItemProps) {
-  // The title being typed, or null when not editing.
-  const [draft, setDraft] = useState<string | null>(null)
-  const editButton = useRef<HTMLButtonElement>(null)
-  const index = COLUMNS.indexOf(card.column)
+/** Edits a title in place: Enter saves, Escape cancels. */
+function TitleInput({ label, title, onChange, onSave, onCancel, onBlur }: TitleInputProps) {
+  const [draft, setDraft] = useState(title)
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     // Enter and Escape also confirm or dismiss IME suggestions; leave those alone.
     if (event.nativeEvent.isComposing) return
     if (event.key !== 'Enter' && event.key !== 'Escape') return
-    // Without this, Enter would also click the button we are about to focus.
+    // Without this, Enter would also click the button that gets focus next.
     event.preventDefault()
-    if (event.key === 'Enter') onRename(event.currentTarget.value)
-    setDraft(null)
+    if (event.key === 'Enter') onSave(event.currentTarget.value)
+    else onCancel()
+  }
+
+  return (
+    <input
+      className="title-input"
+      aria-label={label}
+      autoFocus
+      value={draft}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        onChange?.()
+      }}
+      onKeyDown={handleKeyDown}
+      onBlur={onBlur}
+    />
+  )
+}
+
+interface ColumnSectionProps {
+  column: Column
+  count: number
+  index: number
+  isLast: boolean
+  deleteBlocker: string | null
+  isTitleTaken: (title: string) => boolean
+  onRename: (title: string) => void
+  onMove: (direction: -1 | 1) => void
+  onDelete: () => void
+  children: ReactNode
+}
+
+function ColumnSection({
+  column,
+  count,
+  index,
+  isLast,
+  deleteBlocker,
+  isTitleTaken,
+  onRename,
+  onMove,
+  onDelete,
+  children,
+}: ColumnSectionProps) {
+  const [editing, setEditing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const renameButton = useRef<HTMLButtonElement>(null)
+  const leftButton = useRef<HTMLButtonElement>(null)
+  const rightButton = useRef<HTMLButtonElement>(null)
+  const lastMove = useRef<-1 | 1 | null>(null)
+
+  // At the edge the button just pressed becomes disabled, which would strand
+  // keyboard users, so focus goes to the opposite one.
+  useEffect(() => {
+    if (lastMove.current === -1 && index === 0) rightButton.current?.focus()
+    if (lastMove.current === 1 && isLast) leftButton.current?.focus()
+    lastMove.current = null
+  }, [index, isLast])
+
+  function handleMove(direction: -1 | 1) {
+    lastMove.current = direction
+    onMove(direction)
+  }
+
+  function stopEditing() {
+    setEditing(false)
+    setError(null)
+  }
+
+  function handleSave(title: string) {
+    if (isTitleTaken(title)) {
+      setError(takenMessage(title))
+      return
+    }
+    onRename(title)
+    stopEditing()
+    renameButton.current?.focus()
+  }
+
+  return (
+    <section className="column" aria-label={column.title}>
+      {editing ? (
+        <TitleInput
+          label={`New name for column "${column.title}"`}
+          title={column.title}
+          onChange={() => setError(null)}
+          onSave={handleSave}
+          onCancel={() => {
+            stopEditing()
+            renameButton.current?.focus()
+          }}
+          onBlur={stopEditing}
+        />
+      ) : (
+        <h2>
+          {column.title} ({count})
+        </h2>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className="column-actions">
+        <button
+          ref={renameButton}
+          aria-label={`Rename column "${column.title}"`}
+          onClick={() => setEditing(true)}
+        >
+          ✎
+        </button>
+        <button
+          ref={leftButton}
+          aria-label={`Move column "${column.title}" left`}
+          disabled={index === 0}
+          onClick={() => handleMove(-1)}
+        >
+          ←
+        </button>
+        <button
+          ref={rightButton}
+          aria-label={`Move column "${column.title}" right`}
+          disabled={isLast}
+          onClick={() => handleMove(1)}
+        >
+          →
+        </button>
+        <button
+          aria-label={`Delete column "${column.title}"`}
+          title={deleteBlocker ?? undefined}
+          disabled={deleteBlocker !== null}
+          onClick={onDelete}
+        >
+          ✕
+        </button>
+      </div>
+      <ul>{children}</ul>
+    </section>
+  )
+}
+
+interface CardItemProps {
+  card: Card
+  inFirstColumn: boolean
+  inLastColumn: boolean
+  onRename: (title: string) => void
+  onMove: (direction: -1 | 1) => void
+  onDelete: () => void
+}
+
+function CardItem({
+  card,
+  inFirstColumn,
+  inLastColumn,
+  onRename,
+  onMove,
+  onDelete,
+}: CardItemProps) {
+  const [editing, setEditing] = useState(false)
+  const editButton = useRef<HTMLButtonElement>(null)
+
+  function closeEditor() {
+    setEditing(false)
     editButton.current?.focus()
   }
 
   return (
     <li className="card">
-      {draft === null ? (
-        <span className="card-title" onDoubleClick={() => setDraft(card.title)}>
+      {editing ? (
+        <TitleInput
+          label={`New title for "${card.title}"`}
+          title={card.title}
+          onSave={(title) => {
+            onRename(title)
+            closeEditor()
+          }}
+          onCancel={closeEditor}
+          onBlur={() => setEditing(false)}
+        />
+      ) : (
+        <span className="card-title" onDoubleClick={() => setEditing(true)}>
           {card.title}
         </span>
-      ) : (
-        <input
-          className="card-title-input"
-          aria-label={`New title for "${card.title}"`}
-          autoFocus
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={handleKeyDown}
-          onBlur={() => setDraft(null)}
-        />
       )}
       <div className="card-actions">
         <button
           ref={editButton}
           aria-label={`Edit "${card.title}"`}
-          onClick={() => setDraft(card.title)}
+          onClick={() => setEditing(true)}
         >
           ✎
         </button>
         <button
           aria-label={`Move "${card.title}" left`}
-          disabled={index === 0}
+          disabled={inFirstColumn}
           onClick={() => onMove(-1)}
         >
           ←
         </button>
         <button
           aria-label={`Move "${card.title}" right`}
-          disabled={index === COLUMNS.length - 1}
+          disabled={inLastColumn}
           onClick={() => onMove(1)}
         >
           →

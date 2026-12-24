@@ -4,13 +4,16 @@
   padding: 2rem 1rem;
 }
 
-.add-card {
+.add-card,
+.add-column {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 1.5rem;
 }
 
-.add-card input {
+.add-card input,
+.add-column input {
   flex: 1;
   padding: 0.5rem;
   font: inherit;
@@ -21,9 +24,23 @@
   color: #fff;
 }
 
+.add-column [role='alert'] {
+  /* On its own line, under the input. */
+  flex-basis: 100%;
+}
+
+.add-column [role='alert'],
+.column [role='alert'] {
+  margin: 0;
+  color: #ae2e24;
+}
+
 .board {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* Any number of columns share the width, and scroll once they get too narrow. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(14rem, 1fr);
+  overflow-x: auto;
   gap: 1rem;
 }
 
@@ -35,8 +52,15 @@
 }
 
 .column h2 {
-  margin: 0 0 0.75rem;
+  margin: 0;
   font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.column-actions {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0.75rem;
 }
 
 .column ul {
@@ -62,7 +86,7 @@
   overflow-wrap: anywhere;
 }
 
-.card-title-input {
+.title-input {
   /* A percentage width stops the input from widening its column. */
   width: 100%;
   box-sizing: border-box;
