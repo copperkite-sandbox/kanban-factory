@@ -263,3 +263,178 @@ describe('board layout', () => {
     expect(input.boxSizing).toBe('border-box')
   })
 })
+
+describe('columns', () => {
+  function setup(cards: object[] = [{ id: 'a', title: 'Buy milk', column: 'done' }]) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ cards }))
+    render(<App />)
+    return userEvent.setup()
+  }
+  const button = (name: string) => screen.getByRole('button', { name })
+  const columnNames = () =>
+    screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'))
+  const nameInput = () => screen.getByLabelText('New column name')
+
+  function reload() {
+    cleanup()
+    render(<App />)
+  }
+
+  it('adds a named column, moves a card in and out, and survives a reload', async () => {
+    const user = setup()
+    expect(button('Move "Buy milk" right')).toBeDisabled()
+    await user.type(nameInput(), 'Later')
+    await user.click(button('Add column'))
+    expect(columnNames()).toEqual(['To Do', 'Doing', 'Done', 'Later'])
+    expect(nameInput()).toHaveValue('')
+
+    await user.click(button('Move "Buy milk" right'))
+    expect(button('Move "Buy milk" right')).toBeDisabled()
+    reload()
+    expect(columnNames()).toEqual(['To Do', 'Doing', 'Done', 'Later'])
+    expect(screen.getByRole('region', { name: 'Later' })).toHaveTextContent('Buy milk')
+
+    await user.click(button('Move "Buy milk" left'))
+    expect(screen.getByRole('region', { name: 'Done' })).toHaveTextContent('Buy milk')
+  })
+
+  it('says why a duplicate name is refused, until the name changes', async () => {
+    const user = setup()
+    await user.type(nameInput(), ' done {Enter}')
+    expect(screen.getByRole('alert')).toHaveTextContent('already a column called "done"')
+    expect(columnNames()).toEqual(['To Do', 'Doing', 'Done'])
+    expect(nameInput()).toHaveValue(' done ')
+
+    await user.type(nameInput(), '!')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  describe('renaming', () => {
+    const editor = () => screen.getByRole('textbox', { name: 'New name for column "Doing"' })
+
+    async function startEditing() {
+      const user = setup()
+      button('Rename column "Doing"').focus()
+      await user.keyboard('{Enter}')
+      expect(editor()).toHaveFocus()
+      expect(editor()).toHaveValue('Doing')
+      return user
+    }
+
+    it('saves on Enter, returns focus and survives a reload', async () => {
+      const user = await startEditing()
+      await user.clear(editor())
+      await user.keyboard('Busy{Enter}')
+      expect(button('Rename column "Busy"')).toHaveFocus()
+      reload()
+      expect(columnNames()).toEqual(['To Do', 'Busy', 'Done'])
+    })
+
+    it('cancels on Escape and returns focus', async () => {
+      const user = await startEditing()
+      await user.keyboard('!{Escape}')
+      expect(columnNames()).toEqual(['To Do', 'Doing', 'Done'])
+      expect(button('Rename column "Doing"')).toHaveFocus()
+    })
+
+    it('keeps editing and says why a duplicate name is refused', async () => {
+      const user = await startEditing()
+      await user.clear(editor())
+      await user.keyboard('DONE{Enter}')
+      expect(screen.getByRole('alert')).toHaveTextContent('already a column called "DONE"')
+      expect(editor()).toHaveFocus()
+
+      await user.keyboard('!')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('cancels and clears the message when the input loses focus', async () => {
+      const user = await startEditing()
+      await user.clear(editor())
+      await user.keyboard('Done{Enter}')
+      await user.click(screen.getByRole('heading', { name: 'Kanban' }))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(columnNames()).toEqual(['To Do', 'Doing', 'Done'])
+      expect(screen.getByRole('heading', { name: 'Doing (0)' })).toBeInTheDocument()
+    })
+  })
+
+  describe('reordering', () => {
+    it('moves a column from the keyboard, keeping focus usable at each end', async () => {
+      const user = setup()
+      button('Move column "To Do" right').focus()
+      await user.keyboard('{Enter}')
+      expect(columnNames()).toEqual(['Doing', 'To Do', 'Done'])
+      expect(button('Move column "To Do" right')).toHaveFocus()
+
+      await user.keyboard('{Enter}')
+      expect(columnNames()).toEqual(['Doing', 'Done', 'To Do'])
+      expect(button('Move column "To Do" right')).toBeDisabled()
+      expect(button('Move column "To Do" left')).toHaveFocus()
+
+      await user.keyboard('{Enter}{Enter}')
+      expect(columnNames()).toEqual(['To Do', 'Doing', 'Done'])
+      expect(button('Move column "To Do" left')).toBeDisabled()
+      expect(button('Move column "To Do" right')).toHaveFocus()
+    })
+
+    it('leaves focus alone when a column reaches the end without being moved', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const user = setup()
+      await user.click(button('Move column "Doing" right'))
+      await user.type(nameInput(), 'Later{Enter}')
+      await user.click(button('Delete column "Later"'))
+      expect(columnNames()).toEqual(['To Do', 'Done', 'Doing'])
+      expect(button('Move column "Doing" left')).not.toHaveFocus()
+    })
+
+    it('survives a reload', async () => {
+      const user = setup()
+      await user.click(button('Move column "Done" left'))
+      reload()
+      expect(columnNames()).toEqual(['To Do', 'Done', 'Doing'])
+    })
+  })
+
+  describe('deleting', () => {
+    it('moves the cards to Designated, which can go once it is empty', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const user = setup()
+      await user.click(button('Delete column "Done"'))
+      expect(confirm).toHaveBeenLastCalledWith(
+        'Delete column "Done"? Cards in it (1) will move to "Designated".',
+      )
+      expect(columnNames()).toEqual(['To Do', 'Doing', 'Designated'])
+      expect(screen.getByRole('region', { name: 'Designated' })).toHaveTextContent('Buy milk')
+      expect(button('Delete column "Designated"')).toBeDisabled()
+      expect(button('Delete column "Designated"')).toHaveAccessibleDescription(/Empty this column/)
+
+      await user.click(button('Move "Buy milk" left'))
+      await user.click(button('Delete column "Designated"'))
+      expect(confirm).toHaveBeenLastCalledWith('Delete column "Designated"?')
+      expect(columnNames()).toEqual(['To Do', 'Doing'])
+    })
+
+    it('keeps the column when cancelled', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(false)
+      const user = setup()
+      await user.click(button('Delete column "Done"'))
+      expect(columnNames()).toEqual(['To Do', 'Doing', 'Done'])
+    })
+
+    it('does not offer to delete the last column', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const user = setup([])
+      await user.click(button('Delete column "To Do"'))
+      await user.click(button('Delete column "Doing"'))
+      expect(button('Delete column "Done"')).toBeDisabled()
+    })
+  })
+
+  it('lays any number of columns out in one scrollable row', () => {
+    setup()
+    const board = getComputedStyle(screen.getByRole('region', { name: 'To Do' }).parentElement!)
+    expect(board.gridAutoFlow).toBe('column')
+    expect(board.overflowX).toBe('auto')
+  })
+})
