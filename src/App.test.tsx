@@ -205,3 +205,27 @@ describe('feedback button', () => {
     expect(screen.queryByRole('button', { name: 'Send feedback' })).not.toBeInTheDocument()
   })
 })
+
+describe('Add card button colour', () => {
+  const BLUE = 'rgb(12, 102, 228)'
+
+  it('is blue with white text', () => {
+    render(<App />)
+    const style = getComputedStyle(screen.getByRole('button', { name: 'Add card' }))
+    expect(style.backgroundColor).toBe(BLUE)
+    expect(style.color).toBe('rgb(255, 255, 255)')
+  })
+
+  it('leaves the other buttons alone', () => {
+    vi.stubEnv('DEV', true)
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ cards: [{ id: 'a', title: 'Buy milk', column: 'todo' }] }),
+    )
+    render(<App />)
+    for (const name of ['Send feedback', 'Edit "Buy milk"']) {
+      const style = getComputedStyle(screen.getByRole('button', { name }))
+      expect(style.backgroundColor).not.toBe(BLUE)
+    }
+  })
+})

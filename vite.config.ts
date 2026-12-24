@@ -9,5 +9,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
+    // Load real CSS, so tests can check computed styles.
+    css: true,
   },
 })

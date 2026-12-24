@@ -16,6 +16,11 @@
   font: inherit;
 }
 
+.add-card button {
+  background: #0c66e4;
+  color: #fff;
+}
+
 .board {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
