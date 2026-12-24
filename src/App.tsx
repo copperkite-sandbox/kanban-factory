@@ -30,6 +30,11 @@ export default function App() {
     setTitle('')
   }
 
+  function handleDelete(card: Card) {
+    if (!window.confirm(`Delete "${card.title}"?`)) return
+    setBoard((b) => deleteCard(b, card.id))
+  }
+
   return (
     <main className="app">
       <h1>Kanban</h1>
@@ -57,7 +62,7 @@ export default function App() {
                   card={card}
                   onRename={(newTitle) => setBoard((b) => renameCard(b, card.id, newTitle))}
                   onMove={(direction) => setBoard((b) => moveCard(b, card.id, direction))}
-                  onDelete={() => setBoard((b) => deleteCard(b, card.id))}
+                  onDelete={() => handleDelete(card)}
                 />
               ))}
             </ul>
