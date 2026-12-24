@@ -1,5 +1,5 @@
 .app {
-  max-width: 960px;
+  max-width: 1280px;
   margin: 0 auto;
   padding: 2rem 1rem;
 }
@@ -54,8 +54,7 @@
   padding: 0.5rem 0.75rem;
   box-shadow: 0 1px 2px rgb(0 0 0 / 15%);
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
   gap: 0.5rem;
 }
 
@@ -64,15 +63,15 @@
 }
 
 .card-title-input {
-  flex: 1;
-  min-width: 0;
+  /* A percentage width stops the input from widening its column. */
+  width: 100%;
+  box-sizing: border-box;
   font: inherit;
 }
 
 .card-actions {
   display: flex;
   gap: 0.25rem;
-  flex-shrink: 0;
 }
 
 button {

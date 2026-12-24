@@ -229,3 +229,34 @@ describe('Add card button colour', () => {
     }
   })
 })
+
+// jsdom has no layout, so these check the styles that produce it.
+describe('board layout', () => {
+  function setup() {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ cards: [{ id: 'a', title: 'Buy milk', column: 'todo' }] }),
+    )
+    render(<App />)
+  }
+
+  it('lets the board grow to 1280px', () => {
+    setup()
+    expect(getComputedStyle(screen.getByRole('main')).maxWidth).toBe('1280px')
+  })
+
+  it('stacks the title above the buttons on a card', () => {
+    setup()
+    const card = getComputedStyle(screen.getByRole('listitem'))
+    expect(card.display).toBe('flex')
+    expect(card.flexDirection).toBe('column')
+  })
+
+  it('fits the title input to the card while editing', () => {
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit "Buy milk"' }))
+    const input = getComputedStyle(screen.getByLabelText('New title for "Buy milk"'))
+    expect(input.width).toBe('100%')
+    expect(input.boxSizing).toBe('border-box')
+  })
+})
