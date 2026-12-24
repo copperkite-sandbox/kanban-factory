@@ -8,6 +8,7 @@ beforeEach(() => localStorage.clear())
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
 describe('App', () => {
@@ -188,5 +189,19 @@ describe('deleting a card', () => {
     expect(screen.queryByText('Buy milk')).not.toBeInTheDocument()
     expect(screen.getByText('Walk dog')).toBeInTheDocument()
     expect(savedTitles()).toEqual(['Walk dog'])
+  })
+})
+
+describe('feedback button', () => {
+  it('shows in development', () => {
+    vi.stubEnv('DEV', true)
+    render(<App />)
+    expect(screen.getByRole('button', { name: 'Send feedback' })).toBeInTheDocument()
+  })
+
+  it('is left out of production builds', () => {
+    vi.stubEnv('DEV', false)
+    render(<App />)
+    expect(screen.queryByRole('button', { name: 'Send feedback' })).not.toBeInTheDocument()
   })
 })

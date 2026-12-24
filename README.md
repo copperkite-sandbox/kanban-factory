@@ -36,6 +36,11 @@ Agents run in GitHub Actions, started by labels on issues. Each agent is a
 `.sandcastle/agent-workflows/<task>/` with its `prompt.md` next to it. Sandcastle
 is pinned to an exact version; upgrade it on purpose.
 
+**Filing a ticket:** under `npm run dev`, the **Send feedback** button at the bottom of
+the page files an issue labelled `agent:explore`, which starts the whole chain. It runs
+`gh issue create` through the dev server with your own `gh` login, so you need `gh` logged
+in. The button and its endpoint are left out of production builds.
+
 | Label | Workflow | What happens |
 |---|---|---|
 | `agent:explore` | `agent-explore.yml` | An agent explores **every** issue labelled `agent:explore` as a batch, closes duplicates, and gives each a verdict: `easy-call`, `needs-a-human` or `blocked`. Easy calls get `easy-call` (or `agent:implement` if the repo variable `FACTORY_AUTO_IMPLEMENT` is `true`). |

@@ -79,3 +79,33 @@ button:disabled {
   cursor: default;
   opacity: 0.4;
 }
+
+.feedback {
+  margin-top: 2rem;
+  border-top: 1px dashed #bbb;
+  padding-top: 1rem;
+}
+
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 32rem;
+  margin-top: 0.75rem;
+}
+
+.feedback-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.feedback-form input,
+.feedback-form textarea {
+  font: inherit;
+}
+
+.feedback-actions {
+  display: flex;
+  gap: 0.5rem;
+}
