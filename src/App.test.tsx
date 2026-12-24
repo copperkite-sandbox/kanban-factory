@@ -298,6 +298,20 @@ describe('columns', () => {
     expect(screen.getByRole('region', { name: 'Done' })).toHaveTextContent('Buy milk')
   })
 
+  it('handles the add column form itself instead of reloading the page', () => {
+    setup()
+    // fireEvent returns false when the default action was prevented.
+    expect(fireEvent.submit(nameInput().closest('form')!)).toBe(false)
+  })
+
+  it('stops a card moving left out of whichever column is first', async () => {
+    const user = setup()
+    expect(button('Move "Buy milk" left')).toBeEnabled()
+    await user.click(button('Move column "Done" left'))
+    await user.click(button('Move column "Done" left'))
+    expect(button('Move "Buy milk" left')).toBeDisabled()
+  })
+
   it('says why a duplicate name is refused, until the name changes', async () => {
     const user = setup()
     await user.type(nameInput(), ' done {Enter}')
@@ -339,6 +353,13 @@ describe('columns', () => {
       expect(button('Rename column "Busy"')).toHaveFocus()
       reload()
       expect(columnNames()).toEqual(['To Do', 'Busy', 'Done'])
+    })
+
+    it('can change only the capitals of a name', async () => {
+      const user = await startEditing()
+      await user.clear(editor())
+      await user.keyboard('DOING{Enter}')
+      expect(columnNames()).toEqual(['To Do', 'DOING', 'Done'])
     })
 
     it('cancels on Escape and returns focus', async () => {
@@ -446,6 +467,8 @@ describe('columns', () => {
     setup()
     const board = getComputedStyle(screen.getByRole('region', { name: 'To Do' }).parentElement!)
     expect(board.gridAutoFlow).toBe('column')
+    // 224px is 14rem.
+    expect(board.gridAutoColumns).toBe('minmax(224px, 1fr)')
     expect(board.overflowX).toBe('auto')
   })
 })

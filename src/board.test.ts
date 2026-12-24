@@ -76,7 +76,7 @@ describe('parseBoard', () => {
     expect(parseBoard(JSON.stringify(board))).toEqual(board)
   })
 
-  it.each([null, '', 'not json', '{"cards":"nope"}', '{"cards":[{"id":1}]}'])(
+  it.each([null, '', 'not json', '{}', '{"cards":"nope"}', '{"cards":[{"id":1}]}'])(
     'falls back to an empty board for %j',
     (raw) => {
       expect(parseBoard(raw)).toEqual(emptyBoard())
@@ -125,6 +125,14 @@ describe('parseBoard', () => {
       { id: 'x', title: 'Later' },
       { id: 'z', title: 'Now' },
     ])
+  })
+
+  it('ignores spaces around a saved name when looking for duplicates', () => {
+    const columns = [
+      { id: 'x', title: ' Later ' },
+      { id: 'y', title: 'Later' },
+    ]
+    expect(parseBoard(JSON.stringify({ columns, cards: [] })).columns).toEqual([columns[0]])
   })
 
   it('keeps the columns when the cards are unreadable', () => {
@@ -247,6 +255,24 @@ describe('deleteColumn', () => {
       ['a'],
       ['b'],
     ])
+  })
+
+  it('finds a free id when several earlier Designated columns were renamed', () => {
+    const columns = [
+      { id: 'designated', title: 'One' },
+      { id: 'designated-2', title: 'Two' },
+      { id: 'x', title: 'Three' },
+    ]
+    const cards = [{ id: 'a', title: 'Task', column: 'x' }]
+    const board = deleteColumn({ columns, cards }, 'x')
+    expect(titles(board)).toEqual(['One', 'Two', 'Designated'])
+    expect(new Set(board.columns.map((column) => column.id)).size).toBe(3)
+    expect(cardsIn(board, board.columns[2].id)).toHaveLength(1)
+  })
+
+  it('refuses to delete a Designated with cards, whatever its capitals', () => {
+    const board = renameColumn(withCard, 'todo', 'DESIGNATED')
+    expect(deleteColumn(board, 'todo')).toBe(board)
   })
 
   it('refuses to delete Designated until it is empty', () => {
