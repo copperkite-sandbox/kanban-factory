@@ -250,6 +250,9 @@ describe('board layout', () => {
     const card = getComputedStyle(screen.getByRole('listitem'))
     expect(card.display).toBe('flex')
     expect(card.flexDirection).toBe('column')
+    const title = screen.getByText('Buy milk')
+    const button = screen.getByRole('button', { name: 'Edit "Buy milk"' })
+    expect(title.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('fits the title input to the card while editing', () => {
