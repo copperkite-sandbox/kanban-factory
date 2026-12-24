@@ -47,7 +47,9 @@ export default function App() {
       <div className="board">
         {COLUMNS.map((column) => (
           <section key={column} className="column" aria-label={COLUMN_TITLES[column]}>
-            <h2>{COLUMN_TITLES[column]}</h2>
+            <h2>
+              {COLUMN_TITLES[column]} ({cardsIn(board, column).length})
+            </h2>
             <ul>
               {cardsIn(board, column).map((card) => (
                 <CardItem
