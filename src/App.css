@@ -29,7 +29,8 @@
   flex-basis: 100%;
 }
 
-[role='alert'] {
+.add-column [role='alert'],
+.column [role='alert'] {
   margin: 0;
   color: #ae2e24;
 }
