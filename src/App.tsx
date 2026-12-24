@@ -12,6 +12,7 @@ import {
   type Board,
   type Card,
 } from './board.ts'
+import FeedbackButton from './FeedbackButton.tsx'
 import './App.css'
 
 export default function App() {
@@ -69,6 +70,8 @@ export default function App() {
           </section>
         ))}
       </div>
+
+      {import.meta.env.DEV && <FeedbackButton />}
     </main>
   )
 }
