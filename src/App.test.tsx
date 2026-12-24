@@ -5,7 +5,10 @@ import App from './App.tsx'
 import { STORAGE_KEY } from './board.ts'
 
 beforeEach(() => localStorage.clear())
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('App', () => {
   it('adds a card, moves it, and saves it', async () => {
@@ -70,6 +73,7 @@ describe('column card counts', () => {
   })
 
   it('updates when a card is deleted', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = setup()
     await user.click(screen.getByRole('button', { name: 'Delete "Pay rent"' }))
     expect(headings()).toEqual(['To Do (2)', 'Doing (0)', 'Done (0)'])
@@ -149,7 +153,6 @@ describe('editing a card title', () => {
 })
 
 describe('deleting a card', () => {
-  afterEach(() => vi.restoreAllMocks())
 
   async function clickDelete(answer: boolean) {
     localStorage.setItem(
