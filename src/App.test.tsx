@@ -309,6 +309,17 @@ describe('columns', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('clears the message once a refused name becomes free and is added', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const user = setup([])
+    await user.type(nameInput(), 'Done{Enter}')
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await user.click(button('Delete column "Done"'))
+    await user.click(button('Add column'))
+    expect(columnNames()).toEqual(['To Do', 'Doing', 'Done'])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   describe('renaming', () => {
     const editor = () => screen.getByRole('textbox', { name: 'New name for column "Doing"' })
 

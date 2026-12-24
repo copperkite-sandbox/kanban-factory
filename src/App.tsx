@@ -61,6 +61,7 @@ export default function App() {
     }
     setBoard((b) => addColumn(b, columnTitle, crypto.randomUUID()))
     setColumnTitle('')
+    setColumnError(null)
   }
 
   function handleDeleteColumn(column: Column) {
