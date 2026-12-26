@@ -37,6 +37,14 @@ rule belongs here only if breaking it has cost us something, or would.
 
 - Every control needs an accessible name (`aria-label` when there is no visible text).
 - Keyboard users must be able to do everything a mouse user can.
+- **Never drop keyboard focus.** When an action removes, moves or disables the
+  focused control, put focus somewhere useful: on the same item if it still
+  exists, otherwise on a neighbour, otherwise on the nearest control that
+  always exists. Test where it lands.
+- **Say why a button is disabled** when the reason isn't obvious from the
+  screen. A `title` tooltip isn't enough, because a disabled button can't take
+  focus. Show the reason as text, or use `aria-disabled` with
+  `aria-describedby` so the button stays focusable, and make a click do nothing.
 - Plain CSS in `src/App.css`. No CSS frameworks.
 
 ## Dependencies
