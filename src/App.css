@@ -63,6 +63,12 @@
   margin: 0.5rem 0 0.75rem;
 }
 
+.delete-blocker {
+  margin: 0 0 0.75rem;
+  color: #44546f;
+  font-size: 0.875rem;
+}
+
 .column ul {
   list-style: none;
   margin: 0;
@@ -106,6 +112,12 @@ button {
 button:disabled {
   cursor: default;
   opacity: 0.4;
+}
+
+button[aria-disabled='true'] {
+  cursor: default;
+  /* Not opacity, which would also fade the focus ring. */
+  color: #8590a2;
 }
 
 .feedback {

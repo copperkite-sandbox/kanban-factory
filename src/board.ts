@@ -67,6 +67,19 @@ export function cardsIn(board: Board, column: string): Card[] {
   return board.cards.filter((card) => card.column === column)
 }
 
+/**
+ * The item to turn to once `id` is deleted from a list: the one that took its
+ * place, otherwise the one before it. Undefined if nothing is left.
+ */
+export function neighbourAfterDelete<T extends { id: string }>(
+  before: T[],
+  after: T[],
+  id: string,
+): T | undefined {
+  const index = before.findIndex((item) => item.id === id)
+  return after[index] ?? after[index - 1]
+}
+
 // Columns. Names are unique, ignoring case.
 
 const sameTitle = (a: string, b: string) =>

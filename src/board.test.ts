@@ -9,6 +9,7 @@ import {
   emptyBoard,
   moveCard,
   moveColumn,
+  neighbourAfterDelete,
   parseBoard,
   renameCard,
   renameColumn,
@@ -290,6 +291,16 @@ describe('deleteColumn', () => {
     const board = deleteColumn(deleteColumn(emptyBoard(), 'todo'), 'doing')
     expect(deleteColumnBlocker(board, 'done')).toMatch(/at least one/)
     expect(deleteColumn(board, 'done')).toBe(board)
+  })
+})
+
+describe('neighbourAfterDelete', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ id }))
+
+  it('picks the next item, otherwise the previous one, otherwise nothing', () => {
+    expect(neighbourAfterDelete([a, b, c], [a, c], 'b')).toBe(c)
+    expect(neighbourAfterDelete([a, b, c], [a, b], 'c')).toBe(b)
+    expect(neighbourAfterDelete([a], [], 'a')).toBeUndefined()
   })
 })
 

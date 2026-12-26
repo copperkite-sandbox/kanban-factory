@@ -438,8 +438,7 @@ describe('columns', () => {
       )
       expect(columnNames()).toEqual(['To Do', 'Doing', 'Designated'])
       expect(screen.getByRole('region', { name: 'Designated' })).toHaveTextContent('Buy milk')
-      expect(button('Delete column "Designated"')).toBeDisabled()
-      expect(button('Delete column "Designated"')).toHaveAccessibleDescription(/Empty this column/)
+      expect(button('Delete column "Designated"')).toHaveAttribute('aria-disabled', 'true')
 
       await user.click(button('Move "Buy milk" left'))
       await user.click(button('Delete column "Designated"'))
@@ -459,7 +458,43 @@ describe('columns', () => {
       const user = setup([])
       await user.click(button('Delete column "To Do"'))
       await user.click(button('Delete column "Doing"'))
-      expect(button('Delete column "Done"')).toBeDisabled()
+      expect(button('Delete column "Done"')).toHaveAttribute('aria-disabled', 'true')
+      expect(button('Delete column "Done"')).toHaveAccessibleDescription(/at least one column/)
+    })
+
+    it('says why a column cannot be deleted, and does nothing when pressed', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          columns: [
+            { id: 'todo', title: 'To Do' },
+            { id: 'x', title: 'Designated' },
+          ],
+          cards: [{ id: 'a', title: 'Buy milk', column: 'x' }],
+        }),
+      )
+      render(<App />)
+      const user = userEvent.setup()
+      const blocked = button('Delete column "Designated"')
+      const reason = 'Empty this column before deleting it'
+      expect(screen.getByText(reason)).toBeVisible()
+      expect(blocked).toHaveAccessibleDescription(reason)
+      expect(getComputedStyle(blocked).color).toBe('rgb(133, 144, 162)')
+      expect(getComputedStyle(blocked).cursor).toBe('default')
+
+      button('Move column "Designated" left').focus()
+      await user.tab()
+      expect(blocked).toHaveFocus()
+      await user.keyboard('{Enter}')
+      await user.click(blocked)
+      expect(confirm).not.toHaveBeenCalled()
+      expect(columnNames()).toEqual(['To Do', 'Designated'])
+      expect(blocked).toHaveFocus()
+
+      const allowed = button('Delete column "To Do"')
+      expect(allowed).toHaveAttribute('aria-disabled', 'false')
+      expect(allowed).not.toHaveAccessibleDescription()
     })
   })
 
@@ -470,5 +505,84 @@ describe('columns', () => {
     // 224px is 14rem.
     expect(board.gridAutoColumns).toBe('minmax(224px, 1fr)')
     expect(board.overflowX).toBe('auto')
+  })
+})
+
+describe('keyboard focus', () => {
+  function setup(confirmed = true) {
+    vi.spyOn(window, 'confirm').mockReturnValue(confirmed)
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        cards: [
+          { id: 'a', title: 'One', column: 'todo' },
+          { id: 'x', title: 'Elsewhere', column: 'done' },
+          { id: 'b', title: 'Two', column: 'todo' },
+          { id: 'c', title: 'Three', column: 'todo' },
+        ],
+      }),
+    )
+    render(<App />)
+    return userEvent.setup()
+  }
+  const button = (name: string) => screen.getByRole('button', { name })
+
+  async function press(user: ReturnType<typeof userEvent.setup>, name: string) {
+    button(name).focus()
+    await user.keyboard('{Enter}')
+  }
+
+  it('stays on the arrow of a moved card, or the opposite one at the edge', async () => {
+    const user = setup()
+    await press(user, 'Move "Two" right')
+    expect(button('Move "Two" right')).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(button('Move "Two" right')).toBeDisabled()
+    expect(button('Move "Two" left')).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+    expect(button('Move "Two" left')).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(button('Move "Two" left')).toBeDisabled()
+    expect(button('Move "Two" right')).toHaveFocus()
+  })
+
+  it('goes to the next card after a delete, then the previous, then the new card box', async () => {
+    const user = setup()
+    await press(user, 'Delete "Two"')
+    expect(button('Delete "Three"')).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(button('Delete "One"')).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByLabelText('New card title')).toHaveFocus()
+  })
+
+  it('goes to the next column after a delete, otherwise the previous one', async () => {
+    const user = setup()
+    await press(user, 'Delete column "Doing"')
+    expect(button('Delete column "Done"')).toHaveFocus()
+
+    // Its card creates "Designated", which takes its place at the end.
+    await user.keyboard('{Enter}')
+    expect(button('Delete column "Designated"')).toHaveFocus()
+
+    await user.type(screen.getByLabelText('New column name'), 'Later{Enter}')
+    await press(user, 'Delete column "Later"')
+    expect(button('Delete column "Designated"')).toHaveFocus()
+  })
+
+  it.each(['Delete "Two"', 'Delete column "Doing"'])('stays on %s when cancelled', async (name) => {
+    const user = setup(false)
+    await press(user, name)
+    expect(window.confirm).toHaveBeenCalledOnce()
+    expect(button(name)).toHaveFocus()
+  })
+
+  it('is left alone by later changes to the board', async () => {
+    const user = setup()
+    await press(user, 'Move "Two" right')
+    const input = screen.getByLabelText('New card title')
+    await user.type(input, 'Four{Enter}')
+    expect(input).toHaveFocus()
   })
 })
