@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
@@ -495,6 +495,10 @@ describe('columns', () => {
       const allowed = button('Delete column "To Do"')
       expect(allowed).toHaveAttribute('aria-disabled', 'false')
       expect(allowed).not.toHaveAccessibleDescription()
+      // Nor an empty line where the reason would be.
+      expect(
+        within(screen.getByRole('region', { name: 'To Do' })).queryByRole('paragraph'),
+      ).not.toBeInTheDocument()
     })
   })
 
