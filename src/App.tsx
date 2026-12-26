@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -18,6 +19,7 @@ import {
   isColumnTitleTaken,
   moveCard,
   moveColumn,
+  neighbourAfterDelete,
   parseBoard,
   renameCard,
   renameColumn,
@@ -30,6 +32,13 @@ import './App.css'
 
 const takenMessage = (title: string) => `There is already a column called "${title.trim()}".`
 
+// Element ids, so focus can be sent to a control that is only rendered (or
+// rendered again, in another column) once the board has changed.
+const NEW_CARD_INPUT_ID = 'new-card-title'
+const cardButtonId = (cardId: string, button: 'left' | 'right' | 'delete') =>
+  `card-${button}-${cardId}`
+const deleteColumnButtonId = (columnId: string) => `column-delete-${columnId}`
+
 export default function App() {
   const [board, setBoard] = useState<Board>(() =>
     parseBoard(localStorage.getItem(STORAGE_KEY)),
@@ -37,9 +46,22 @@ export default function App() {
   const [title, setTitle] = useState('')
   const [columnTitle, setColumnTitle] = useState('')
   const [columnError, setColumnError] = useState<string | null>(null)
+  /** Ids of buttons or inputs to focus after the next board change, best first. */
+  const focusNext = useRef<string[]>([])
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(board))
+  }, [board])
+
+  useEffect(() => {
+    const ids = focusNext.current
+    focusNext.current = []
+    for (const id of ids) {
+      const element = document.getElementById(id)
+      if (!element || element.matches(':disabled')) continue
+      element.focus()
+      return
+    }
   }, [board])
 
   function handleAdd(event: FormEvent) {
@@ -50,7 +72,21 @@ export default function App() {
 
   function handleDelete(card: Card) {
     if (!window.confirm(`Delete "${card.title}"?`)) return
-    setBoard((b) => deleteCard(b, card.id))
+    const next = deleteCard(board, card.id)
+    const neighbour = neighbourAfterDelete(
+      cardsIn(board, card.column),
+      cardsIn(next, card.column),
+      card.id,
+    )
+    focusNext.current = [neighbour ? cardButtonId(neighbour.id, 'delete') : NEW_CARD_INPUT_ID]
+    setBoard(next)
+  }
+
+  function handleMove(card: Card, direction: -1 | 1) {
+    const left = cardButtonId(card.id, 'left')
+    const right = cardButtonId(card.id, 'right')
+    focusNext.current = direction === -1 ? [left, right] : [right, left]
+    setBoard((b) => moveCard(b, card.id, direction))
   }
 
   function handleAddColumn(event: FormEvent) {
@@ -69,7 +105,10 @@ export default function App() {
     const note =
       count === 0 ? '' : ` Cards in it (${count}) will move to "${DESIGNATED_TITLE}".`
     if (!window.confirm(`Delete column "${column.title}"?${note}`)) return
-    setBoard((b) => deleteColumn(b, column.id))
+    const next = deleteColumn(board, column.id)
+    const neighbour = neighbourAfterDelete(board.columns, next.columns, column.id)
+    if (neighbour) focusNext.current = [deleteColumnButtonId(neighbour.id)]
+    setBoard(next)
   }
 
   return (
@@ -78,6 +117,7 @@ export default function App() {
 
       <form className="add-card" onSubmit={handleAdd}>
         <input
+          id={NEW_CARD_INPUT_ID}
           aria-label="New card title"
           placeholder="What needs doing?"
           value={title}
@@ -121,7 +161,7 @@ export default function App() {
                 inFirstColumn={index === 0}
                 inLastColumn={index === board.columns.length - 1}
                 onRename={(newTitle) => setBoard((b) => renameCard(b, card.id, newTitle))}
-                onMove={(direction) => setBoard((b) => moveCard(b, card.id, direction))}
+                onMove={(direction) => handleMove(card, direction)}
                 onDelete={() => handleDelete(card)}
               />
             ))}
@@ -200,6 +240,7 @@ function ColumnSection({
 }: ColumnSectionProps) {
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const blockerId = useId()
   const renameButton = useRef<HTMLButtonElement>(null)
   const leftButton = useRef<HTMLButtonElement>(null)
   const rightButton = useRef<HTMLButtonElement>(null)
@@ -277,15 +318,22 @@ function ColumnSection({
         >
           →
         </button>
+        {/* aria-disabled, not disabled, so it can still take focus and be explained. */}
         <button
+          id={deleteColumnButtonId(column.id)}
           aria-label={`Delete column "${column.title}"`}
-          title={deleteBlocker ?? undefined}
-          disabled={deleteBlocker !== null}
-          onClick={onDelete}
+          aria-disabled={deleteBlocker !== null}
+          aria-describedby={deleteBlocker === null ? undefined : blockerId}
+          onClick={deleteBlocker === null ? onDelete : undefined}
         >
           ✕
         </button>
       </div>
+      {deleteBlocker !== null && (
+        <p id={blockerId} className="delete-blocker">
+          {deleteBlocker}
+        </p>
+      )}
       <ul>{children}</ul>
     </section>
   )
@@ -343,6 +391,7 @@ function CardItem({
           ✎
         </button>
         <button
+          id={cardButtonId(card.id, 'left')}
           aria-label={`Move "${card.title}" left`}
           disabled={inFirstColumn}
           onClick={() => onMove(-1)}
@@ -350,13 +399,18 @@ function CardItem({
           ←
         </button>
         <button
+          id={cardButtonId(card.id, 'right')}
           aria-label={`Move "${card.title}" right`}
           disabled={inLastColumn}
           onClick={() => onMove(1)}
         >
           →
         </button>
-        <button aria-label={`Delete "${card.title}"`} onClick={onDelete}>
+        <button
+          id={cardButtonId(card.id, 'delete')}
+          aria-label={`Delete "${card.title}"`}
+          onClick={onDelete}
+        >
           ✕
         </button>
       </div>
